@@ -1,0 +1,3 @@
+.DS_Store
+# types the engine generates
+plugins/*/.claude-plugin/types/

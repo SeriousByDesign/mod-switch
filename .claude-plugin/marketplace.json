@@ -1,0 +1,16 @@
+{
+  "name": "mod-switch",
+  "owner": {
+    "name": "SeriousByDesign"
+  },
+  "metadata": {
+    "description": "mod-switch: toggle Claude Code plugins from a /mods dialog"
+  },
+  "plugins": [
+    {
+      "name": "mod-switch",
+      "source": "./plugins/mod-switch",
+      "description": "Toggle Claude Code plugins from a /mods dialog, with green/red dots in the status line"
+    }
+  ]
+}
