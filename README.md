@@ -10,6 +10,18 @@ After a toggle the mod runs `/reload-plugins` itself, so the change takes effect
 
 Disabling `plugin-authoring` asks for confirmation first (a second Enter in the dialog, or `/mods plugin-authoring --yes`), since it provides the tools for building mods. mod-switch never lists itself, so it can't switch itself off.
 
+## Why not just `/plugin`?
+
+`/plugin` is the place to install, update, configure and remove plugins, and to manage marketplaces. mod-switch doesn't replace it. It covers the one thing you do far more often: switching plugins you already have on and off.
+
+- **One step instead of several.** With `/plugin` you open the menu, find the plugin, toggle it, close the menu and run `/reload-plugins`. With mod-switch it's `/mods <name>`, or Enter in the dialog. The reload happens on its own.
+- **See everything at once.** The dialog shows every installed plugin with its state in one list. The status line keeps showing it while you work, so you can tell what's active without opening a menu.
+- **Made for switching per task.** Turn off plugins you don't need right now: fewer skills, hooks and tool definitions loaded, less context used, and no skill triggering when you don't want it. Turn them back on when you need them.
+- **Handy when building mods.** Switching your own mod or a test plugin off and on becomes one command.
+- **Guard rails.** It asks before disabling `plugin-authoring` and never offers to switch itself off.
+
+Use `/plugin` to install and remove plugins, and mod-switch for everyday switching.
+
 ## Install
 
 At the prompt of a Claude Code terminal session:
