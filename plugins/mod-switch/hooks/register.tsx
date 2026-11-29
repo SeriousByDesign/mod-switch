@@ -179,13 +179,23 @@ async function toggle($: EngineInterface, entry: ModEntry): Promise<string> {
     reloadSoon($)
     return t.toggled(label(entry), !entry.enabled)
   } catch (err) {
-    return String(err instanceof Error ? err.message : err)
+    return warning(err)
   } finally {
     await update($, busyAtom, () => '')
   }
 }
 
-/** One press in the dialog: critical plugins ask first. */
+/** An error as a dialog warning: every warning starts with "⚠". */
+function warning(err: unknown): string {
+  const text = String(err instanceof Error ? err.message : err)
+  return text.startsWith('⚠') ? text : `⚠ ${text}`
+}
+
+/**
+ * One press in the dialog: critical plugins ask first. Success shows as a
+ * toast, which fades by itself; a warning stays in the dialog until the next
+ * press or until /mods opens it again.
+ */
 async function press($: EngineInterface, entry: ModEntry): Promise<void> {
   if ((await read($, busyAtom)) !== '') return
   const reason = critical(entry.id)
@@ -195,8 +205,10 @@ async function press($: EngineInterface, entry: ModEntry): Promise<void> {
     return
   }
   await update($, confirmAtom, () => '')
+  await update($, messageAtom, () => '')
   const text = await toggle($, entry)
-  await update($, messageAtom, () => text)
+  if (text.startsWith('⚠')) await update($, messageAtom, () => text)
+  else $.ui.toast(text)
 }
 
 export const register: Register = (on, options) => {
@@ -235,7 +247,7 @@ export const register: Register = (on, options) => {
     }
     await update($, messageAtom, () => '')
     await update($, confirmAtom, () => '')
-    refresh($).catch(err => update($, messageAtom, () => String(err instanceof Error ? err.message : err)))
+    refresh($).catch(err => update($, messageAtom, () => warning(err)))
     await $.ui.open({ id: PANE, title: t.paneTitle, focus: true, closeOnEscape: true })
     return {}
   })
