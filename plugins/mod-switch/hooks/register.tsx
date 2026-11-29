@@ -7,8 +7,12 @@ import { pickLang, texts, type Texts } from './i18n'
 // /mods              dialog: every plugin, Enter toggles, Esc closes
 // /mods <id>         toggles <id> directly, no dialog
 // /mods <id> --yes   the same, without the question for critical plugins
-// status line        appends " · Mods ●●●" (green/red) to the existing output,
-//                    installed plugins only, not the built-in ones
+// /mods set          lists mod-switch's options with their allowed values
+// /mods set k=v      sets option k (only values plugin.json allows), reloads
+// /mods style v      short for /mods set statusStyle=v
+// status line        appends " · Mods ●●●" (green/red) or " · Mods 3/5" to the
+//                    existing output, installed plugins only, not the built-in
+//                    ones; userConfig.statusStyle picks dots, count or auto
 
 const PANE = 'mods'
 
@@ -20,7 +24,20 @@ const confirmAtom = atom({ plugin: 'mod-switch', key: 'confirm' } as const, '', 
 
 const ANSI_GREEN = '\x1b[32m'
 const ANSI_RED = '\x1b[31m'
+const ANSI_YELLOW = '\x1b[33m'
 const ANSI_RESET = '\x1b[0m'
+
+// statusStyle auto: dots up to this many installed plugins, the count above.
+const AUTO_DOTS_MAX = 8
+
+/** Status line summary: one dot per plugin, or enabled/installed. */
+function summary(installed: ModEntry[], style: unknown): string {
+  const useDots = style === 'dots' || (style !== 'count' && installed.length <= AUTO_DOTS_MAX)
+  if (useDots) return installed.map(p => `${p.enabled ? ANSI_GREEN : ANSI_RED}●${ANSI_RESET}`).join('')
+  const enabled = installed.filter(p => p.enabled).length
+  const color = enabled === installed.length ? ANSI_GREEN : enabled === 0 ? ANSI_RED : ANSI_YELLOW
+  return `${color}${enabled}/${installed.length}${ANSI_RESET}`
+}
 
 // Set at session.start; English until then.
 let t: Texts = texts('en')
@@ -56,8 +73,8 @@ function findClaude($: EngineInterface): Promise<string> {
   return claudeBin
 }
 
-async function claude($: EngineInterface, args: readonly string[]) {
-  return $.process.run([await findClaude($), ...args])
+async function claude($: EngineInterface, args: readonly string[], stdin?: string) {
+  return $.process.run([await findClaude($), ...args], stdin === undefined ? undefined : { stdin })
 }
 
 async function refresh($: EngineInterface): Promise<ModEntry[]> {
@@ -70,6 +87,75 @@ async function refresh($: EngineInterface): Promise<ModEntry[]> {
     .map(p => ({ id: p.id, enabled: p.enabled, isBuiltin: p.id.endsWith('@builtin') }))
   await update($, listAtom, () => list)
   return list
+}
+
+// ---- options (userConfig from plugin.json) ----
+
+const SELF = 'mod-switch'
+
+type OptionRow = { key: string; value: string; options: readonly string[] }
+
+/** mod-switch's options: from the settings rows, else from the CLI. */
+async function readOptions($: EngineInterface): Promise<OptionRow[]> {
+  const rows = await $.config.list().catch(() => [])
+  const own = rows
+    .filter(r => r.key.startsWith(`${SELF}.`) && r.options)
+    .map(r => ({ key: r.key.slice(SELF.length + 1), value: String(r.value), options: r.options ?? [] }))
+  if (own.length > 0) return own
+  const r = await claude($, ['plugin', 'configure', SELF, '--json'])
+  if (r.exitCode !== 0) throw new Error((r.stderr || r.stdout).trim())
+  const info = JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))) as {
+    inputs?: Record<string, unknown>
+    choices?: Record<string, string[]>
+  }
+  return Object.entries(info.choices ?? {}).map(([key, options]) => ({
+    key,
+    value: String(info.inputs?.[key] ?? ''),
+    options,
+  }))
+}
+
+/** Writes one option: through the settings, else through the CLI. Undefined when written. */
+async function writeOption($: EngineInterface, key: string, value: string): Promise<string | undefined> {
+  const viaConfig = await $.config
+    .set({ key: `${SELF}.${key}`, value })
+    .then(r => ('deny' in r && r.deny ? String(r.deny) : undefined), err => String(err))
+  if (viaConfig === undefined) return undefined
+  const r = await claude($, ['plugin', 'configure', SELF, '--values-stdin'], JSON.stringify({ [key]: value }))
+  return r.exitCode === 0 ? undefined : (r.stderr || r.stdout).trim() || viaConfig
+}
+
+function listOptions(rows: readonly OptionRow[]): string {
+  if (rows.length === 0) return t.noOptions
+  const width = Math.max(...rows.map(r => r.key.length))
+  const lines = rows.map(r => `  ${r.key.padEnd(width)}  ${r.value.padEnd(6)}  (${r.options.join(' | ')})`)
+  return [t.optionsHeader, ...lines].join('\n')
+}
+
+/** /mods set [key=value | key value]. */
+async function setOption($: EngineInterface, args: readonly string[]): Promise<string> {
+  const rows = await readOptions($)
+  if (args.length === 0) return listOptions(rows)
+  const joined = args.join(' ')
+  const [rawKey = '', rawValue] = joined.includes('=') ? joined.split('=', 2).map(s => s.trim()) : args
+  const row = rows.find(r => r.key.toLowerCase() === rawKey.toLowerCase())
+  if (!row) return t.unknownOption(rawKey, rows.map(r => r.key).join(', '))
+  const allowed = row.options.join(' | ')
+  if (!rawValue) return t.missingValue(row.key, allowed)
+  const value = row.options.find(o => o.toLowerCase() === rawValue.toLowerCase())
+  if (!value) return t.badValue(row.key, rawValue, allowed)
+  if (value === row.value) return t.optionUnchanged(row.key, value)
+  const refused = await writeOption($, row.key, value)
+  if (refused) return t.optionRefused(row.key, refused)
+  reloadSoon($)
+  return t.optionSet(row.key, value)
+}
+
+/** Reloads outside the calling hook: $.command.run refuses inside one the session waits on. */
+function reloadSoon($: EngineInterface) {
+  void $.clock.after(300, () => {
+    $.command.run({ command: 'reload-plugins' }).catch(err => $.ui.log(t.reloadRefused(String(err))))
+  })
 }
 
 function find(list: readonly ModEntry[], name: string): ModEntry | undefined {
@@ -90,10 +176,7 @@ async function toggle($: EngineInterface, entry: ModEntry): Promise<string> {
       return t.refused(verb, label(entry), (r.stderr || r.stdout).trim())
     }
     await refresh($)
-    // Run outside the calling hook: $.command.run refuses inside one the session waits on.
-    void $.clock.after(300, () => {
-      $.command.run({ command: 'reload-plugins' }).catch(err => $.ui.log(t.reloadRefused(String(err))))
-    })
+    reloadSoon($)
     return t.toggled(label(entry), !entry.enabled)
   } catch (err) {
     return String(err instanceof Error ? err.message : err)
@@ -133,6 +216,11 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'mods' }, async ($, e) => {
     const parts = e.args.trim().split(/\s+/).filter(Boolean)
+    if (parts[0] === 'set' || parts[0] === 'style') {
+      const args = parts[0] === 'style' ? ['statusStyle', ...parts.slice(1)] : parts.slice(1)
+      const text = await setOption($, args).catch(err => t.optionRefused(args[0] ?? 'set', String(err)))
+      return { text, isTextDisplayOnly: true }
+    }
     const name = parts.find(p => !p.startsWith('--'))
     if (name) {
       const list = await refresh($).catch(() => [] as ModEntry[])
@@ -201,9 +289,9 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
     const installed = (await read($, listAtom)).filter(p => !p.isBuiltin)
     if (installed.length === 0) return next(e)
-    const dots = installed.map(p => `${p.enabled ? ANSI_GREEN : ANSI_RED}●${ANSI_RESET}`).join('')
+    const mods = summary(installed, options.statusStyle)
     const base = e.props.text ?? ''
-    const text = base ? `${base} · Mods ${dots}` : `Mods ${dots}`
+    const text = base ? `${base} · Mods ${mods}` : `Mods ${mods}`
     return next({ ...e, props: { ...e.props, text } })
   })
 }

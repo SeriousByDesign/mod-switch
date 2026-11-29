@@ -1,6 +1,6 @@
 {
   "name": "mod-switch",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Toggle Claude Code plugins from a /mods dialog, with green/red dots in the status line",
   "author": { "name": "SeriousByDesign" },
   "license": "MIT",
@@ -12,6 +12,13 @@
       "description": "Language of the /mods dialog. auto follows LC_ALL, LC_MESSAGES or LANG, falling back to English.",
       "default": "auto",
       "options": ["auto", "en", "de"]
+    },
+    "statusStyle": {
+      "type": "string",
+      "title": "Status line style",
+      "description": "dots: one green/red dot per mod. count: enabled/installed, e.g. Mods 3/5. auto: dots up to 8 mods, then the count.",
+      "default": "auto",
+      "options": ["auto", "dots", "count"]
     }
   }
 }
