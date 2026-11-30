@@ -2,6 +2,8 @@
 
 A Claude Code mod that turns installed plugins on and off without going through `/plugin`.
 
+![mod-switch demo: toggling a plugin in the /mods dialog, then switching the status line between dots and count](docs/demo.gif)
+
 - **`/mods`** opens a dialog listing every plugin: ● green = enabled, ● red = disabled. Arrow keys select, Enter toggles, Esc closes. Built-in plugins (`@builtin`) are listed in their own group.
 - **`/mods <name>`** toggles one plugin directly, e.g. `/mods frontend-design`.
 - **`/mods set`** lists and changes mod-switch's own options, e.g. `/mods set statusStyle=count` (see [Changing options](#changing-options)).
