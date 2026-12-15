@@ -4,13 +4,13 @@
     "name": "SeriousByDesign"
   },
   "metadata": {
-    "description": "mod-switch: toggle Claude Code plugins from a /mods dialog"
+    "description": "mod-switch: toggle Claude Code mods from a /mods dialog"
   },
   "plugins": [
     {
       "name": "mod-switch",
       "source": "./plugins/mod-switch",
-      "description": "Toggle Claude Code plugins from a /mods dialog, with green/red dots in the status line"
+      "description": "Toggle Claude Code mods from a /mods dialog, with an on/off overview in the status line"
     }
   ]
 }

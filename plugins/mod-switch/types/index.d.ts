@@ -1,16 +1,25 @@
-/** One installed plugin, as `claude plugin list --json` reports it. */
+/**
+ * One installed mod, or a built-in plugin. `id` and `enabled` come from `claude plugin list --json`;
+ * `isBuiltin` is mod-switch's own.
+ */
 export type ModEntry = {
   id: string
   enabled: boolean
-  /** Built-in plugin (`@builtin`): own group in the dialog, not in the status line. */
+  /**
+   * Derived by mod-switch from the id's `@builtin` suffix, not reported by the
+   * CLI. Built-in plugins get their own group in the dialog and are left out of
+   * the status line.
+   */
   isBuiltin: boolean
 }
 
 declare module 'claude-code' {
   interface PluginState {
     'mod-switch': {
-      /** Every plugin except mod-switch itself, in the CLI's order. */
+      /** Every mod except mod-switch itself, by marketplace and name, then every built-in plugin. */
       list: Shaped<ModEntry[]>
+      /** True once a list read has succeeded: an empty list is then empty, not still loading. */
+      loaded: Shaped<boolean>
       /** The plugin being toggled right now, else empty. */
       busy: Shaped<string>
       /** The dialog's last message (an error or a note). */

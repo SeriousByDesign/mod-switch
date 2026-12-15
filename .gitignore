@@ -3,3 +3,5 @@
 plugins/*/.claude-plugin/types/
 # private notes
 mod-switch-creation-chat.txt
+# local Claude Code settings
+**/.claude/settings.local.json
